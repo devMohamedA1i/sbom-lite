@@ -45,18 +45,23 @@ def from_package_json(path):
 def from_package_lock(path):
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     out = {}
-    for entry in (data.get("packages") or {}).values():
+    for pkg_path, entry in (data.get("packages") or {}).items():
         if not isinstance(entry, dict):
             continue
         name = entry.get("name") or ""
+        if not name and "node_modules/" in pkg_path:
+            name = pkg_path.rsplit("node_modules/", 1)[-1]
         version = str(entry.get("version", ""))
         if not name:
             continue
         hashes = {}
         integrity = str(entry.get("integrity", ""))
-        if integrity.startswith("sha512-"):
-            hashes["SHA-512"] = integrity[len("sha512-") :]
-        out[name] = _component(name, version, "npm", hashes=hashes)
+        for prefix, alg in (("sha512-", "SHA-512"), ("sha384-", "SHA-384"), ("sha256-", "SHA-256")):
+            if integrity.startswith(prefix):
+                hashes[alg] = integrity[len(prefix) :]
+                break
+        comp = _component(name, version, "npm", hashes=hashes)
+        out[comp["bom-ref"]] = comp
     return list(out.values())
 
 
